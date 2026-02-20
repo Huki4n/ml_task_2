@@ -1,0 +1,104 @@
+### ------------------------------
+### Настройки (переменные окружения для .http)
+### ------------------------------
+@baseUrl = http://127.0.0.1:8000
+@apiKey = dev-key
+
+### ------------------------------
+### Health check (без ключа)
+### ------------------------------
+GET {{baseUrl}}/health
+
+### ------------------------------
+### Models (с ключом)
+### ------------------------------
+GET {{baseUrl}}/v1/models
+X-API-Key: {{apiKey}}
+
+### ------------------------------
+### Models (без ключа) -> должно быть 401
+### ------------------------------
+GET {{baseUrl}}/v1/models
+
+### ------------------------------
+### Sync transcribe (mp3) - сразу результат
+### Требует наличие ffmpeg и работающего STT service
+### ------------------------------
+### @timeout 600000
+POST {{baseUrl}}/v1/transcribe?language=english
+X-API-Key: {{apiKey}}
+Content-Type: multipart/form-data; boundary=BOUNDARY
+
+--BOUNDARY
+Content-Disposition: form-data; name="file"; filename="audio.mp3"
+Content-Type: audio/mpeg
+
+< ./tests/assets/audio.mp3
+--BOUNDARY--
+
+### ------------------------------
+### Sync transcribe (неподдерживаемое расширение) -> ожидаем 502/415 в зависимости от того, где упадёт
+### Если gateway сам не проверяет расширение, stt-service вернёт 415 и gateway превратит в 502
+### ------------------------------
+POST {{baseUrl}}/v1/transcribe?language=english
+X-API-Key: {{apiKey}}
+Content-Type: multipart/form-data; boundary=BOUNDARY
+
+--BOUNDARY
+Content-Disposition: form-data; name="file"; filename="audio.txt"
+Content-Type: text/plain
+
+hello
+--BOUNDARY--
+
+### ------------------------------
+### Async job: создать задачу
+### Ответ: {"job_id": "...", "status": "queued"}
+### ------------------------------
+POST {{baseUrl}}/v1/jobs?language=english
+X-API-Key: {{apiKey}}
+Content-Type: multipart/form-data; boundary=BOUNDARY
+
+--BOUNDARY
+Content-Disposition: form-data; name="file"; filename="audio.mp3"
+Content-Type: audio/mpeg
+
+< ./tests/assets/audio.mp3
+--BOUNDARY--
+
+> {%
+    client.global.set("job_id", response.body.job_id);
+%}
+
+### ------------------------------
+### Async job: статус
+### ------------------------------
+GET {{baseUrl}}/v1/jobs/{{job_id}}
+X-API-Key: {{apiKey}}
+
+### ------------------------------
+### Async job: результат (может вернуть 409, если ещё не готово)
+### ------------------------------
+GET {{baseUrl}}/v1/jobs/{{job_id}}/result
+X-API-Key: {{apiKey}}
+
+### ------------------------------
+### Ошибка: неверный API ключ -> 401
+### ------------------------------
+GET {{baseUrl}}/v1/models
+X-API-Key: wrong-key
+
+### ------------------------------
+### Ошибка: job не существует -> 404
+### ------------------------------
+GET {{baseUrl}}/v1/jobs/00000000-0000-0000-0000-000000000000
+X-API-Key: {{apiKey}}
+
+### ------------------------------
+### Ошибка: запрос без файла -> 422 (FastAPI сам валидирует)
+### ------------------------------
+POST {{baseUrl}}/v1/transcribe?language=english
+X-API-Key: {{apiKey}}
+Content-Type: multipart/form-data; boundary=BOUNDARY
+
+--BOUNDARY--

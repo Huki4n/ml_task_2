@@ -1,0 +1,102 @@
+### ==========================
+### LLM API - HTTP tests
+### JetBrains HTTP Client
+### ==========================
+
+@baseUrl = http://127.0.0.1:8010
+
+### --------------------------
+### Health
+### --------------------------
+GET {{baseUrl}}/health
+
+
+### --------------------------
+### List models
+### --------------------------
+GET {{baseUrl}}/v1/models
+
+
+### --------------------------
+### Chat completions (basic)
+### --------------------------
+POST {{baseUrl}}/v1/chat/completions
+Content-Type: application/json
+
+{
+  "model": "qwen2.5:3b",
+  "messages": [
+    { "role": "user", "content": "Say hi in one short sentence." }
+  ],
+  "temperature": 0.2,
+  "max_tokens": 64
+}
+
+
+### --------------------------
+### Chat completions (Russian)
+### --------------------------
+POST {{baseUrl}}/v1/chat/completions
+Content-Type: application/json
+
+{
+  "model": "qwen2.5:3b",
+  "messages": [
+    { "role": "system", "content": "Отвечай по-русски и кратко." },
+    { "role": "user", "content": "Объясни что такое API в 1 предложении." }
+  ],
+  "temperature": 0.2,
+  "max_tokens": 80
+}
+
+
+### --------------------------
+### Chat completions (validation: empty messages)
+### Ожидаем 422 если ты запретил пустой список через Field(min_length=1)
+### Если у тебя пустые messages разрешены — будет 200 (это тоже ок, просто знай)
+### --------------------------
+POST {{baseUrl}}/v1/chat/completions
+Content-Type: application/json
+
+{
+  "model": "qwen2.5:3b",
+  "messages": [],
+  "temperature": 0.2,
+  "max_tokens": 16
+}
+
+
+### --------------------------
+### Eval suite run (default models or chosen)
+### --------------------------
+POST {{baseUrl}}/v1/eval/run
+Content-Type: application/json
+
+{
+  "models": ["qwen2.5:3b"],
+  "suite": "default"
+}
+
+
+### --------------------------
+### Agent run (tool use)
+### --------------------------
+POST {{baseUrl}}/v1/agent/run
+Content-Type: application/json
+
+{
+  "model": "qwen2.5:3b",
+  "goal": "Посчитай (12345 + 6789) * 2. Используй инструмент calculator."
+}
+
+
+### --------------------------
+### Agent run (simple)
+### --------------------------
+POST {{baseUrl}}/v1/agent/run
+Content-Type: application/json
+
+{
+  "model": "qwen2.5:3b",
+  "goal": "Скажи текущую дату и время через инструмент get_time."
+}
