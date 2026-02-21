@@ -4,6 +4,7 @@ from typing import Any
 
 import httpx
 
+from llm.api.observability import get_tracer, observe_llm_metrics, start_span
 from llm.api.settings import settings
 
 log = logging.getLogger(__name__)
@@ -22,6 +23,7 @@ class OllamaProvider:
         # Важно: LLM может отвечать долго на CPU
         self._timeout = httpx.Timeout(connect=30.0, read=1200.0, write=1200.0, pool=1200.0)
         self._client = httpx.AsyncClient(timeout=self._timeout)
+        self._tracer = get_tracer("llm.api.provider.ollama")
 
     async def aclose(self) -> None:
         await self._client.aclose()
@@ -109,11 +111,29 @@ class OllamaProvider:
         started = time.perf_counter()
 
         try:
-            r = await self._client.post(f"{self.base_url}/api/generate", json=payload)
-            r.raise_for_status()
-            data = r.json()
-            text = (data.get("response") or "").strip()
-            return text
+            with start_span(
+                "llm.call",
+                tracer=self._tracer,
+                attributes={
+                    "llm.provider": "ollama",
+                    "llm.model": model,
+                    "llm.prompt_len": len(prompt),
+                },
+            ) as span:
+                r = await self._client.post(f"{self.base_url}/api/generate", json=payload)
+                r.raise_for_status()
+                data = r.json()
+                text = (data.get("response") or "").strip()
+                if span is not None:
+                    span.set_attribute("http.status_code", r.status_code)
+                    span.set_attribute("llm.response_len", len(text))
+                return text
         finally:
             dt = time.perf_counter() - started
+            response_len = 0
+            try:
+                response_len = len(text)  # type: ignore[name-defined]
+            except Exception:
+                response_len = 0
+            observe_llm_metrics("ollama", model, dt, len(prompt), response_len)
             log.info("LLM request finished in %.2fs model=%s", dt, model)

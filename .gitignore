@@ -2,3 +2,11 @@
 /.venv
 /.idea
 .idea
+.env
+
+REPORT_SZ_2.md
+REPORT_SZ_1.md
+
+
+__pycache__/
+*.py[cod]
